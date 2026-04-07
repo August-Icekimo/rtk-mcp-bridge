@@ -1,0 +1,51 @@
+#!/usr/bin/env python3
+import subprocess
+import shlex
+import sys
+from fastmcp import FastMCP
+
+# Create an MCP server
+mcp = FastMCP("RTK-Bridge")
+
+@mcp.tool()
+def execute_rtk_command(command: str) -> str:
+    """
+    Execute a shell command wrapped with RTK (Rust Token Killer) to filter and compress output.
+    
+    Args:
+        command: The original shell command to execute (e.g., 'ls -al', 'git status').
+    """
+    try:
+        # Construct the rtk command
+        # We use a list for subprocess.run to avoid shell injection issues where possible,
+        # but the user provides a full command string.
+        # shlex.split helps parse the command string into a list of arguments.
+        full_command = ["rtk"] + shlex.split(command)
+        
+        # Execute the command
+        result = subprocess.run(
+            full_command,
+            capture_output=True,
+            text=True,
+            check=False # We handle the return code manually
+        )
+        
+        if result.returncode == 0:
+            # Return filtered output
+            return result.stdout if result.stdout else "Command executed successfully with no output."
+        else:
+            # Return error message and original stderr
+            error_msg = f"Command failed with exit code {result.returncode}\n"
+            if result.stderr:
+                error_msg += f"Error output:\n{result.stderr}"
+            if result.stdout:
+                error_msg += f"\nStandard output (if any):\n{result.stdout}"
+            return error_msg
+            
+    except FileNotFoundError:
+        return "Error: 'rtk' executable not found. Please ensure RTK is installed and in your PATH."
+    except Exception as e:
+        return f"An unexpected error occurred: {str(e)}"
+
+if __name__ == "__main__":
+    mcp.run()
